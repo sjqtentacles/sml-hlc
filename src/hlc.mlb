@@ -1,0 +1,6 @@
+(* MLB for the sml-hlc library: the basis plus the HLC sources. Consumers
+ * reference this file to bring `structure Hlc` into scope. The library has no
+ * dependencies beyond the Basis library. *)
+$(SML_LIB)/basis/basis.mlb
+hlc.sig
+hlc.sml

@@ -1,0 +1,15 @@
+(* Test executable basis: the HLC library plus the harness, helpers, and
+   per-feature suites. *)
+$(SML_LIB)/basis/basis.mlb
+
+../src/hlc.mlb
+
+harness.sml
+support.sml
+test_local_event.sml
+test_recv.sml
+test_compare.sml
+test_monotonicity.sml
+test_tostring.sml
+entry.sml
+main.sml
