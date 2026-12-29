@@ -11,5 +11,6 @@ test_recv.sml
 test_compare.sml
 test_monotonicity.sml
 test_tostring.sml
+test_carry.sml
 entry.sml
 main.sml

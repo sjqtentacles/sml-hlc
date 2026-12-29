@@ -7,6 +7,7 @@ fun runAllSuites () =
   ; CompareTests.run ()
   ; MonotonicityTests.run ()
   ; ToStringTests.run ()
+  ; CarryTests.run ()
   ; Harness.run () )
 
 fun main () =
