@@ -22,7 +22,7 @@ under both [MLton](http://mlton.org/) and [Poly/ML](https://www.polyml.org/).
 
 ## Status
 
-- 107 assertions, green on MLton and Poly/ML.
+- 123 assertions, green on MLton and Poly/ML.
 - Basis-library only; no vendored dependencies (Layout A, standalone).
 - Pure: no FFI, IO, clock, randomness, or threads. Physical time is always a
   caller-supplied argument, so every output is deterministic.
@@ -75,6 +75,7 @@ val () = print (Hlc.toString b1)           (* "20:1" *)
 ```sml
 type t   (* an HLC timestamp: physical component + logical counter *)
 
+val maxLogical : int                       (* largest counter, 2147483647       *)
 val init       : t                         (* the initial clock, 0:0            *)
 val localEvent : t -> int -> t             (* local event at supplied phys time *)
 val send       : t -> int -> t * t         (* (timestamp to attach, new clock)  *)
@@ -98,6 +99,8 @@ With supplied physical time `pt`:
   - &nbsp;&nbsp;&nbsp;&nbsp;`else if l' = l   then c + 1`
   - &nbsp;&nbsp;&nbsp;&nbsp;`else if l' = lm  then cm + 1`
   - &nbsp;&nbsp;&nbsp;&nbsp;`else 0`
+- A counter that would pass `maxLogical` carries: the result is `(l' + 1, 0)`,
+  which is still greater than every input, on both compilers.
 
 ### Properties
 
@@ -109,8 +112,11 @@ With supplied physical time `pt`:
   not advance, the physical component holds and the logical counter increments.
 - **Receive dominance**: `recv c msg pt` produces a clock that is `>=` **both**
   `c` and `msg` under `compare`.
-- **Bounded drift**: `physical c` never exceeds the largest physical time ever
-  supplied to the node.
+- **Physical component**: `physical c` is the largest of 0, the physical times
+  supplied and the physical components of the messages received (plus at
+  most 1 for each time the counter filled up). It is **not** a bound on drift from local time:
+  `recv` accepts any message, so one far-future stamp moves the clock there. A
+  caller that needs a bound must check `physical msg` against its own time first.
 - **Total order**: `compare` is lexicographic on `(physical, logical)` — the
   physical component first, then the logical counter — so any two distinct
   clocks are ordered (unlike the partial order of vector clocks).
@@ -127,14 +133,14 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (107 assertions, written before
+Both compilers run the same strict-TDD suite (123 assertions, written before
 the implementation). It pins: the local-event/send rule (physical advance
 resets the logical counter, stall/regress increments it); the four branches of
 the receive rule and the guarantee that a receive dominates both the local and
 message clocks; the total order of `compare` (physical priority, logical
 tie-break, antisymmetry); monotonicity under rising, stalled, regressing, and
-oscillating physical time, plus the bounded-drift bound; and a deterministic,
-ASCII, path-independent `toString`.
+oscillating physical time, and the largest-time-seen bound; the carry when the
+counter is full; and a deterministic, ASCII, path-independent `toString`.
 
 ## Example
 
@@ -168,10 +174,12 @@ Node b: receive
 
 ## Portability
 
-- Counters are Basis `int`. Under MLton the default `Int` is 31/32-bit, so keep
-  supplied physical times within `Int` range — a millisecond epoch fits
-  comfortably (and you can always rebase your time source). Document the bound
-  if you push larger values.
+- Both components are Basis `int`, which is 32-bit under MLton by default, so
+  the largest physical time there is 2147483647. An epoch in seconds fits until
+  January 2038; an epoch in **milliseconds does not fit** (2147483647 ms is under
+  25 days). Under MLton, supply seconds, or milliseconds since a recent start
+  point, or compile with `-default-type int64`. Poly/ML's `int` holds a
+  millisecond epoch.
 - `toString` renders negatives with an ASCII `-` (not SML's `~`), so output is
   byte-identical across compilers.
 

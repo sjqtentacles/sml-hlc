@@ -13,8 +13,8 @@
    and `recv`. That keeps the structure pure and deterministic -- no FFI, no
    IO, no clock, no randomness, no threads -- so it behaves byte-identically
    under MLton and Poly/ML. The caller is responsible for sourcing physical
-   time (typically a millisecond epoch); the library only ever maxes the
-   supplied value into the clock, never reads it itself.
+   time; the library only ever maxes the supplied value into the clock, never
+   reads it itself.
 
    Update rules (with supplied physical time `pt`):
      - localEvent / send (a local event):
@@ -26,26 +26,44 @@
               else if l' = l  then c + 1
               else if l' = lm then cm + 1
               else 0
+     - if the counter would pass `maxLogical`, the result is (l' + 1, 0)
+       instead, which is still greater than every input.
 
    Monotonicity: because `l` only ever moves to a max and `c` only resets when
    `l` strictly advances, the clock never goes backwards under `compare`, even
-   if the supplied physical time stalls or regresses. The physical component is
-   bounded: `physical c` never exceeds the largest physical time ever supplied.
+   if the supplied physical time stalls or regresses.
 
-   Portability: counters are Basis `int`. Under MLton the default `Int` is
-   31/32-bit; keep supplied physical times within `Int` range (a millisecond
-   epoch fits comfortably). `toString` renders negatives with an ASCII '-'. *)
+   Drift: `physical c` is the largest of 0, the physical times supplied and the
+   physical components of the messages received (plus at most 1 for each time
+   the counter filled up). This is NOT a bound on how far the clock runs ahead of
+   local time: `recv` accepts any message, so one stamp from a node whose clock
+   is far in the future moves this clock there, and it stays there until local
+   time catches up. A caller that needs a bound must compare `physical msg` with
+   its own time before calling `recv`.
+
+   Portability: both components are Basis `int`, which is 32-bit under MLton by
+   default: the largest physical time is then 2147483647. An epoch in seconds
+   fits until January 2038, but one in MILLISECONDS DOES NOT FIT (2147483647 ms
+   is under 25 days). Under MLton, supply seconds, or milliseconds since a
+   recent start point, or compile with `-default-type int64`; Poly/ML's `int`
+   holds a millisecond epoch. `toString` renders negatives with an ASCII '-'. *)
 
 signature HLC =
 sig
   (* An HLC timestamp: a physical component paired with a logical counter. *)
   type t
 
+  (* The largest value of the logical counter, 2147483647 in `Hlc`: the same on
+     every compiler. *)
+  val maxLogical : int
+
   (* The initial clock: physical 0, logical 0. *)
   val init : t
 
   (* `localEvent c pt` advances the clock for a local event observed at
-     supplied physical time `pt`, per the HLC local-event rule. *)
+     supplied physical time `pt`, per the HLC local-event rule. This and
+     the functions below raise `Overflow` in one case: the counter is full and
+     the physical component is already the largest `int`. *)
   val localEvent : t -> int -> t
 
   (* `send c pt` is a local event that also produces a timestamp to attach to
